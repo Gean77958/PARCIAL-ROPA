@@ -8,6 +8,12 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.10" />
+    <!-- Firestore: mismas versiones que el proyecto de ejemplo del profesor -->
+    <PackageReference Include="Google.Cloud.Firestore" Version="3.10.0" />
+    <PackageReference Include="Google.Apis.Auth" Version="1.68.0" />
+    <!-- Valida el token (JWT) que Firebase Authentication entrega al navegador.
+         "10.0.*" toma la última 10.0.x disponible (mismo criterio que antes con EF Core). -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.*" />
   </ItemGroup>
 
 </Project>
