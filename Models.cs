@@ -82,12 +82,20 @@ public class Pedido : IConId
     [FirestoreProperty] public string Fecha { get; set; } = "";
     [FirestoreProperty] public string Estado { get; set; } = "Pendiente";
     [FirestoreProperty] public string MetodoPago { get; set; } = "";
+    // Desglose calculado SIEMPRE por el servidor: subtotal - descuento (cupón) + envío = total.
+    [FirestoreProperty] public double Subtotal { get; set; }
+    [FirestoreProperty] public double Descuento { get; set; }
+    [FirestoreProperty] public double Envio { get; set; }
+    [FirestoreProperty] public string Cupon { get; set; } = "";
+    // Referencia de la pasarela. En modo demostración empieza con "SIM-" (no hay cobro real).
+    [FirestoreProperty] public string ReferenciaPago { get; set; } = "";
     [FirestoreProperty] public double Total { get; set; }
     [FirestoreProperty] public List<ItemPedido> Items { get; set; } = new();
 }
 
 // DTOs de entrada: lo único que el cliente puede enviar.
-public record NuevoPedido(List<NuevoItem>? Items, string? MetodoPago, string? Telefono, string? Direccion);
+public record NuevoPedido(List<NuevoItem>? Items, string? MetodoPago, string? Telefono, string? Direccion, string? Cupon);
+public record CuponConsulta(string? Codigo);
 public record NuevoItem(string ProductoId, int Cantidad);
 public record CambioEstado(string Estado);
 public record PerfilEdicion(string? Nombre, string? Telefono, string? Direccion);

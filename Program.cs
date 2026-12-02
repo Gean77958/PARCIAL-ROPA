@@ -334,6 +334,21 @@ app.MapGet("/api/pedidos/{id}", async (string id, ClaimsPrincipal user, Firestor
     return Results.Ok(pedido);
 }).RequireAuthorization();
 
+// Datos públicos de tarifas: el frontend los usa solo para MOSTRAR el envío; el cobro real lo calcula CrearAsync.
+app.MapGet("/api/tienda", () => Results.Ok(new
+{
+    envioCosto = Tarifas.EnvioCosto,
+    envioGratisDesde = Tarifas.EnvioGratisDesde
+}));
+
+// Valida un cupón antes de pagar (solo informa el porcentaje; al crear el pedido se valida otra vez).
+app.MapPost("/api/cupones/validar", (CuponConsulta consulta) =>
+{
+    var porcentaje = Tarifas.PorcentajeCupon(consulta.Codigo);
+    if (porcentaje is null) return Results.NotFound(new { message = "Ese cupón no existe o ya no está vigente." });
+    return Results.Ok(new { codigo = consulta.Codigo!.Trim().ToUpperInvariant(), porcentaje = porcentaje.Value });
+});
+
 app.MapPost("/api/pedidos", async (NuevoPedido nuevo, ClaimsPrincipal user, FirestoreDb db) =>
 {
     if (nuevo.Items is null || nuevo.Items.Count == 0)

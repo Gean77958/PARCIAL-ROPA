@@ -72,6 +72,30 @@ public static class Datos
 }
 
 // ---------------------------------------------------------------------
+// Tarifas: envío y cupones. Viven en el servidor porque el cliente nunca debe decidir
+// cuánto paga (podría modificar el JS del navegador). El frontend solo las muestra.
+// ---------------------------------------------------------------------
+public static class Tarifas
+{
+    public const double EnvioCosto = 10.0;
+    public const double EnvioGratisDesde = 150.0; // se evalúa sobre el subtotal ya con el cupón aplicado
+
+    // Cupones de demostración: porcentaje sobre el subtotal. En producción irían en Firestore
+    // (con vigencia y límite de usos); aquí son fijos para mantener el alcance acotado.
+    private static readonly Dictionary<string, int> Cupones = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["STYLEHUB10"] = 10,
+        ["BIENVENIDO5"] = 5
+    };
+
+    public static int? PorcentajeCupon(string? codigo)
+    {
+        if (string.IsNullOrWhiteSpace(codigo)) return null;
+        return Cupones.TryGetValue(codigo.Trim(), out var porcentaje) ? porcentaje : null;
+    }
+}
+
+// ---------------------------------------------------------------------
 // Pedidos: aquí vive la parte crítica (stock). Todo ocurre en UNA transacción.
 // ---------------------------------------------------------------------
 public static class PedidosServicio
@@ -139,6 +163,24 @@ public static class PedidosServicio
             var numero = ultimo + 1; // número de pedido correlativo (#1, #2, ...)
             tx.Set(contadorRef, new Dictionary<string, object> { { "Ultimo", numero } });
 
+            // Totales: los fija el servidor. Orden: subtotal -> cupón -> envío (gratis desde el umbral).
+            var subtotal = Math.Round(items.Sum(x => x.PrecioUnitario * x.Cantidad), 2);
+            var cupon = (nuevo.Cupon ?? "").Trim().ToUpperInvariant();
+            double descuento = 0;
+            if (cupon != "")
+            {
+                var porcentaje = Tarifas.PorcentajeCupon(cupon);
+                if (porcentaje is null) throw new ReglaNegocioException("El cupón no es válido.");
+                descuento = Math.Round(subtotal * porcentaje.Value / 100.0, 2, MidpointRounding.AwayFromZero);
+            }
+            var baseEnvio = subtotal - descuento;
+            var envio = baseEnvio >= Tarifas.EnvioGratisDesde ? 0.0 : Tarifas.EnvioCosto;
+
+            // Pasarela SIMULADA: "tarjeta" se registra como Pagado con una referencia SIM-.
+            // Con una pasarela real (Culqi, Niubiz, Mercado Pago...) el estado Pagado solo se
+            // asignaría tras verificar el cobro con el proveedor (token + webhook), nunca por lo que diga el cliente.
+            var pagadoSimulado = metodo == "tarjeta";
+
             var creado = new Pedido
             {
                 Id = numero.ToString(),
@@ -148,9 +190,14 @@ public static class PedidosServicio
                 ClienteTelefono = cliente.Telefono,
                 Direccion = cliente.Direccion,
                 Fecha = Datos.Hoy(),
-                Estado = "Pendiente",
+                Estado = pagadoSimulado ? "Pagado" : "Pendiente",
                 MetodoPago = metodo,
-                Total = Math.Round(items.Sum(x => x.PrecioUnitario * x.Cantidad), 2),
+                Subtotal = subtotal,
+                Descuento = descuento,
+                Envio = envio,
+                Cupon = cupon,
+                ReferenciaPago = pagadoSimulado ? $"SIM-{numero:D6}" : "",
+                Total = Math.Round(baseEnvio + envio, 2),
                 Items = items
             };
             tx.Set(db.Collection("pedidos").Document(creado.Id), creado);
